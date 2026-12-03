@@ -2,6 +2,16 @@ from drafter import *
 from dataclasses import dataclass
 from bakery import assert_equal
 
+set_website_title("Waste Calculator")
+set_site_information(
+    author="Zoe Tadele",
+    description="Calculates waste for a input Area.",
+    sources="Thanks to the Drafter docs and my study group.",
+    planning=["plan.pdf", "design.pdf"],
+    links=["https://github.com/ztadele/new-waste-calc-2026]
+)
+hide_debug_information()
+set_website_framed(False)
 
 @dataclass
 class Waste:
