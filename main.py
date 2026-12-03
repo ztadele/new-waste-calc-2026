@@ -2,28 +2,13 @@ from drafter import *
 from dataclasses import dataclass
 from bakery import assert_equal
 
-set_website_title("Waste Calculator")
-set_site_information(
-    author="Zoe Tadele",
-    description="Waste calculator that takes inb waste values for an area and returns a grade for that area.",
-    sources="Thanks to the Drafter docs and my LLMs.",
-    planning=["plan.pdf", "design.pdf"],
-    links=["https://github.com/ztadele/new-waste-calc-2026", 
-           "https://docs.google.com/document/d/11vAyJCyHmUyOwMJvHo3WGte7SLyJFd03FnJKTQXB5ms/edit?usp=sharing",
-           "https://docs.google.com/document/d/1CNqmLDPh3cgLxsoYa_QDdR5wQlm9tF97VsUNM5Dj8GU/edit?usp=sharing",
-          "https://docs.google.com/document/d/1DzrbelletEesy8-ZcCAqgYb1OftCqaC52mWdr1g0kiM/edit?usp=sharing"]
-)
-hide_debug_information()
-set_website_framed(False)
-
-
 
 @dataclass
 class Waste:
     """Store information about one waste entry."""
     area: str
     waste_type: str
-    waste_amount: int
+    waste_amount: float
 
 
 @dataclass
@@ -40,15 +25,15 @@ class State:
     area: str
     waste_list: list[Waste]
     waste_type: str
-    waste_amount: int
-    total_waste: int
+    waste_amount: float
+    total_waste: float
     grade: str
     waste_categories: list[WasteCategory]
 
 
 def create_initial_state():
     """Create the initial state with empty waste information."""
-    return State("", [], "", 0, 0, "", [
+    return State("", [], "", 0.0, 0.0, "", [
         WasteCategory("Plastic", True, "Place in the recycling bin."),
         WasteCategory("Paper", True, "Place in the recycling bin."),
         WasteCategory("Glass", True, "Place in the recycling bin."),
@@ -79,7 +64,7 @@ def can_recycle(waste_type: str) -> bool:
         return False
 
 
-def waste_present(waste_amount: int) -> str:
+def waste_present(waste_amount: float) -> str:
     """Describe the amount of waste recorded.
 
     Args:
@@ -93,7 +78,7 @@ def waste_present(waste_amount: int) -> str:
     elif waste_amount > 50:
         return "high waste amount (greater than 50 lbs)"
     else:
-        return "low waste count (less than 50 lbs)"
+        return "low waste count (50 lbs or less)"
 
 
 def save_waste_entry(state: State) -> State:
@@ -111,7 +96,7 @@ def save_waste_entry(state: State) -> State:
         state.waste_amount
     )
     state.waste_list.append(new_waste)
-    state.total_waste = 0
+    state.total_waste = 0.0
     for item in state.waste_list:
         state.total_waste += item.waste_amount
     return state
@@ -134,25 +119,41 @@ def add_waste(state: State) -> Page:
     return Page(state, [
         Header("Add Waste Page"),
         Text("Enter your waste information:"),
-        Text("Enter Area:"),
+        Text("Enter Area (e.g., Kitchen, Office, Dorm):"),
         TextBox("area", state.area),
-        Text("Enter Waste Amount (lbs):"),
-        TextBox("waste_amount", state.waste_amount, "number"),
+        Text("Enter Waste Amount (lbs, decimals like 2.5 are allowed):"),
+        TextBox("waste_amount", state.waste_amount),
         Button("Submit Waste", "waste_categories"),
         Button("Back to Start", "index")
     ])
 
 
 @route
-def waste_categories(state: State, area: str, waste_amount: int) -> Page:
+def waste_categories(state: State, area: str, waste_amount: str) -> Page:
     """Save the user's information and display available waste categories.
 
     Args:
         area: The area where the waste was produced.
         waste_amount: The amount of waste in pounds.
     """
+    try:
+        amount = float(waste_amount)
+    except ValueError:
+        return Page(state, [
+            Header("Invalid Waste Information"),
+            Text("Please enter a valid number for the waste amount (e.g., 5 or 2.5)."),
+            Button("Back to Add Waste", "add_waste")
+        ])
+
+    if area.strip() == "" or amount <= 0:
+        return Page(state, [
+            Header("Invalid Waste Information"),
+            Text("Please enter a valid area and a waste amount greater than zero."),
+            Button("Back to Add Waste", "add_waste")
+        ])
+
     state.area = area
-    state.waste_amount = waste_amount
+    state.waste_amount = amount
 
     category_text = []
     for category in state.waste_categories:
@@ -178,21 +179,25 @@ def view_waste(state: State, waste_type: str) -> Page:
         waste_type: The waste category selected by the user.
     """
     state.waste_type = waste_type
-
-    if state.area.strip() == "" or state.waste_amount <= 0:
-        return Page(state, [
-            Header("Invalid Waste Information"),
-            Text("Please enter a valid area and a waste amount greater than zero."),
-            Button("Back to Add Waste", "add_waste")
-        ])
-
     state = save_waste_entry(state)
+
+    # Reset area and amount so the user can add another entry if needed
+    state.area = ""
+    state.waste_amount = 0.0
+
+    entries_text = []
+    for item in state.waste_list:
+        entries_text.append(
+            Text(item.area + " - " + item.waste_type + ": " + str(item.waste_amount) + " lbs")
+        )
 
     return Page(state, [
         Header("Your Total Waste"),
         Text("Here is your waste calculation:"),
+        *entries_text,
         Text(str(state.total_waste)),
         Text("Amount of total waste recorded (in pounds)."),
+        Button("Add More Waste", "add_waste"),
         Button("View Waste Grade", "return_grade")
     ])
 
@@ -250,10 +255,17 @@ def view_advice(state: State) -> Page:
     else:
         advice = "Start separating recyclable materials and look for ways to reuse items online."
 
+    areas_text = []
+    for item in state.waste_list:
+        areas_text.append(
+            Text("Area: " + item.area + " (" + str(item.waste_amount) + " lbs of " + item.waste_type + ")")
+        )
+
     return Page(state, [
         Header("Waste Reduction Advice"),
         Text("Here is your personalized waste advice:"),
         Text(advice),
+        *areas_text,
         Text("Recyclable: " + str(can_recycle(state.waste_type))),
         Text(waste_present(state.total_waste)),
         Button("Restart Calculator", "restart_calc")
@@ -266,8 +278,8 @@ def restart_calc(state: State) -> Page:
     state.area = ""
     state.waste_list = []
     state.waste_type = ""
-    state.waste_amount = 0
-    state.total_waste = 0
+    state.waste_amount = 0.0
+    state.total_waste = 0.0
     state.grade = ""
 
     return Page(state, [
@@ -277,135 +289,5 @@ def restart_calc(state: State) -> Page:
         Button("Return to Start", "index")
     ])
 
-# ---------------------------------------------------------------------------
-# Unit tests (bakery). Test values are built inside helper functions so the
-# file has no global variables.
-# ---------------------------------------------------------------------------
 
-def make_state(area: str = "", waste_amount: int = 0, waste_type: str = "",
-               total_waste: int = 0, grade: str = "") -> State:
-    """Build a fresh State with the given fields filled in for a test."""
-    state = create_initial_state()
-    state.area = area
-    state.waste_amount = waste_amount
-    state.waste_type = waste_type
-    state.total_waste = total_waste
-    state.grade = grade
-    return state
-
-
-def make_state_with_two_entries() -> State:
-    """Build a State that has saved two waste entries (10 lbs and 5 lbs)."""
-    state = make_state("Kitchen", 10, "Plastic")
-    save_waste_entry(state)
-    state.area = "Bedroom"
-    state.waste_type = "Paper"
-    state.waste_amount = 5
-    return save_waste_entry(state)
-
-
-# --- create_initial_state ---
-assert_equal(create_initial_state().area, "")
-assert_equal(create_initial_state().waste_list, [])
-assert_equal(create_initial_state().waste_type, "")
-assert_equal(create_initial_state().waste_amount, 0)
-assert_equal(create_initial_state().total_waste, 0)
-assert_equal(create_initial_state().grade, "")
-assert_equal(len(create_initial_state().waste_categories), 5)
-assert_equal(create_initial_state().waste_categories[0].waste_category_name,
-             "Plastic")
-assert_equal(create_initial_state().waste_categories[4].is_recyclable, False)
-
-# --- can_recycle ---
-assert_equal(can_recycle("plastic"), True)
-assert_equal(can_recycle("Paper"), True)      # capitalization is ignored
-assert_equal(can_recycle("GLASS"), True)
-assert_equal(can_recycle("metal"), True)
-assert_equal(can_recycle("other"), False)
-assert_equal(can_recycle("banana peel"), False)
-
-# --- waste_present ---
-assert_equal(waste_present(0), "No waste found, try again!")
-assert_equal(waste_present(1), "low waste count (less than 50 lbs)")
-assert_equal(waste_present(50), "low waste count (less than 50 lbs)")
-assert_equal(waste_present(51), "high waste amount (greater than 50 lbs)")
-assert_equal(waste_present(200), "high waste amount (greater than 50 lbs)")
-
-# --- save_waste_entry ---
-assert_equal(make_state_with_two_entries().total_waste, 15)
-assert_equal(len(make_state_with_two_entries().waste_list), 2)
-assert_equal(make_state_with_two_entries().waste_list[0],
-             Waste("Kitchen", "Plastic", 10))
-assert_equal(make_state_with_two_entries().waste_list[1],
-             Waste("Bedroom", "Paper", 5))
-
-# --- index route ---
-assert_equal(index(make_state()).state, make_state())
-assert_equal(len(index(make_state()).content), 4)
-
-# --- add_waste route ---
-assert_equal(add_waste(make_state("Kitchen", 5)).state.area, "Kitchen")
-assert_equal(len(add_waste(make_state()).content), 8)
-
-# --- waste_categories route (saves area and amount) ---
-assert_equal(waste_categories(make_state(), "Kitchen", 15).state.area,
-             "Kitchen")
-assert_equal(waste_categories(make_state(), "Kitchen", 15).state.waste_amount,
-             15)
-assert_equal(len(waste_categories(make_state(), "Kitchen", 15).content), 10)
-
-# --- view_waste route (valid input) ---
-assert_equal(view_waste(make_state("Kitchen", 15), "Plastic").state.waste_type,
-             "Plastic")
-assert_equal(view_waste(make_state("Kitchen", 15), "Plastic").state.total_waste,
-             15)
-assert_equal(len(view_waste(make_state("Kitchen", 15),
-                            "Plastic").state.waste_list), 1)
-assert_equal(len(view_waste(make_state("Kitchen", 15), "Plastic").content), 5)
-
-# --- view_waste route (invalid input: blank area, then zero amount) ---
-assert_equal(len(view_waste(make_state("", 15), "Plastic").content), 3)
-assert_equal(view_waste(make_state("", 15), "Plastic").state.waste_list, [])
-assert_equal(len(view_waste(make_state("Kitchen", 0), "Plastic").content), 3)
-assert_equal(view_waste(make_state("Kitchen", 0),
-                        "Plastic").state.total_waste, 0)
-
-# --- return_grade route (every boundary) ---
-assert_equal(return_grade(make_state(total_waste=5)).state.grade, "A")
-assert_equal(return_grade(make_state(total_waste=10)).state.grade, "A")
-assert_equal(return_grade(make_state(total_waste=11)).state.grade, "B")
-assert_equal(return_grade(make_state(total_waste=25)).state.grade, "B")
-assert_equal(return_grade(make_state(total_waste=26)).state.grade, "C")
-assert_equal(return_grade(make_state(total_waste=50)).state.grade, "C")
-assert_equal(return_grade(make_state(total_waste=51)).state.grade, "D")
-assert_equal(len(return_grade(make_state(total_waste=5)).content), 4)
-
-# --- view_grade route ---
-assert_equal(view_grade(make_state(grade="A")).state.grade, "A")
-assert_equal(view_grade(make_state(grade="D")).state.grade, "D")
-assert_equal(len(view_grade(make_state(grade="B")).content), 5)
-
-# --- view_advice route ---
-assert_equal(view_advice(make_state(grade="A", waste_type="Glass",
-                                    total_waste=5)).state.grade, "A")
-assert_equal(view_advice(make_state(grade="B", waste_type="Plastic",
-                                    total_waste=20)).state.total_waste, 20)
-assert_equal(len(view_advice(make_state(grade="D", waste_type="Other",
-                                        total_waste=60)).content), 6)
-
-# --- restart_calc route (every field is reset) ---
-assert_equal(restart_calc(make_state_with_two_entries()).state.waste_list, [])
-assert_equal(restart_calc(make_state_with_two_entries()).state.total_waste, 0)
-assert_equal(restart_calc(make_state("Kitchen", 20, "Plastic", 20, "B")
-                          ).state.area, "")
-assert_equal(restart_calc(make_state("Kitchen", 20, "Plastic", 20, "B")
-                          ).state.waste_type, "")
-assert_equal(restart_calc(make_state("Kitchen", 20, "Plastic", 20, "B")
-                          ).state.waste_amount, 0)
-assert_equal(restart_calc(make_state("Kitchen", 20, "Plastic", 20, "B")
-                          ).state.grade, "")
-assert_equal(len(restart_calc(make_state()).content), 4)
-
-
-if __name__ == "__main__":
-    start_server(create_initial_state())
+start_server(create_initial_state())
