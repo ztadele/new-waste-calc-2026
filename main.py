@@ -137,6 +137,19 @@ def waste_categories(state: State, area: str, waste_amount: str) -> Page:
         waste_amount: The amount of waste in pounds.
     """
     try:
+        float(area.strip())
+        area_is_number = True
+    except ValueError:
+        area_is_number = False
+
+    if area.strip() == "" or area_is_number:
+        return Page(state, [
+            Header("Invalid Waste Information"),
+            Text("Please enter a valid area name (words like 'Kitchen' or 'Office', not a number)."),
+            Button("Back to Add Waste", "add_waste")
+        ])
+
+    try:
         amount = float(waste_amount)
     except ValueError:
         return Page(state, [
@@ -145,10 +158,10 @@ def waste_categories(state: State, area: str, waste_amount: str) -> Page:
             Button("Back to Add Waste", "add_waste")
         ])
 
-    if area.strip() == "" or amount <= 0:
+    if amount <= 0:
         return Page(state, [
             Header("Invalid Waste Information"),
-            Text("Please enter a valid area and a waste amount greater than zero."),
+            Text("Please enter a waste amount greater than zero."),
             Button("Back to Add Waste", "add_waste")
         ])
 
@@ -291,3 +304,4 @@ def restart_calc(state: State) -> Page:
 
 
 start_server(create_initial_state())
+
